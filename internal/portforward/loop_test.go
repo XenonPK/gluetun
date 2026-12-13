@@ -16,6 +16,7 @@ import (
 	"github.com/qdm12/gluetun/internal/constants/providers"
 	"github.com/qdm12/gluetun/internal/netlink"
 	"github.com/qdm12/gluetun/internal/portforward/service"
+	"github.com/qdm12/gluetun/internal/provider/custom"
 	"github.com/qdm12/gluetun/internal/provider/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -811,32 +812,91 @@ func Test_Loop_SetPortsForwarded(t *testing.T) {
 
 	const forwardedPort = uint16(45066)
 
-	t.Run("no_service_running", func(t *testing.T) {
-		t.Parallel()
+	testCases := map[string]struct {
+		makeLoop   func(t *testing.T, ctrl *gomock.Controller) *Loop
+		ports      []uint16
+		errTarget  error
+		errMessage string
+	}{
+		"no_service_running": {
+			makeLoop: func(_ *testing.T, _ *gomock.Controller) *Loop {
+				return &Loop{}
+			},
+			ports:      []uint16{forwardedPort},
+			errTarget:  ErrServiceNotRunning,
+			errMessage: "port forwarding service is not running",
+		},
+		"service_running": {
+			makeLoop: func(t *testing.T, ctrl *gomock.Controller) *Loop {
+				t.Helper()
+				runCtx := t.Context()
+				runningService := NewMockService(ctrl)
+				runningService.EXPECT().SetPortsForwarded(runCtx, []uint16{forwardedPort}).Return(nil)
+				loop := &Loop{}
+				loop.runCtx = runCtx
+				loop.setService(runningService)
+				return loop
+			},
+			ports: []uint16{forwardedPort},
+		},
+		// Ports cannot be set by hand while the port forwarding code of the provider
+		// is in use, which stays true while the VPN is down, for example reconnecting.
+		"custom_port_forwarding_with_vpn_down": {
+			makeLoop: func(t *testing.T, _ *gomock.Controller) *Loop {
+				t.Helper()
+				portFilepath := filepath.Join(t.TempDir(), "forwarded_port")
+				const unchangedUID, unchangedGID = -1, -1
+				loop := &Loop{
+					settings: Settings{
+						VPNIsUp: new(false),
+						Service: service.Settings{
+							Enabled:        new(true),
+							Filepath:       portFilepath,
+							ListeningPorts: []uint16{0},
+							PortsCount:     1,
+						},
+					},
+					uid: unchangedUID,
+					gid: unchangedGID,
+					newTimer: func(duration time.Duration) timer {
+						return &timeTimer{timer: time.NewTimer(duration)}
+					},
+					now: time.Now,
+				}
+				_, err := loop.Start(t.Context())
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = loop.Stop() })
+				err = loop.UpdateWith(Settings{
+					VPNIsUp: new(false),
+					Service: service.Settings{PortForwarder: &custom.Provider{}},
+				})
+				require.NoError(t, err)
+				return loop
+			},
+			errMessage: "setting port forwarded at runtime is not supported " +
+				"with internally running port forwarding code",
+		},
+	}
 
-		loop := &Loop{}
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctrl := gomock.NewController(t)
 
-		err := loop.SetPortsForwarded([]uint16{forwardedPort})
+			loop := testCase.makeLoop(t, ctrl)
 
-		assert.ErrorIs(t, err, ErrServiceNotRunning)
-	})
+			err := loop.SetPortsForwarded(testCase.ports)
 
-	t.Run("service_running", func(t *testing.T) {
-		t.Parallel()
-
-		ctrl := gomock.NewController(t)
-		runCtx := t.Context()
-		runningService := NewMockService(ctrl)
-		runningService.EXPECT().SetPortsForwarded(runCtx, []uint16{forwardedPort}).Return(nil)
-
-		loop := &Loop{}
-		loop.runCtx = runCtx
-		loop.setService(runningService)
-
-		err := loop.SetPortsForwarded([]uint16{forwardedPort})
-
-		require.NoError(t, err)
-	})
+			if testCase.errMessage == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, testCase.errMessage)
+			}
+			if testCase.errTarget != nil {
+				assert.ErrorIs(t, err, testCase.errTarget)
+			}
+		})
+	}
 }
 
 // Test_Loop_UpdateWith checks an update asked once the loop has stopped is

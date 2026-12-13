@@ -29,6 +29,9 @@ type Loop struct {
 	ipv6SupportLevel   netlink.IPv6SupportLevel
 	ipv6CheckAddresses []netip.AddrPort
 	vpnInputPorts      []uint16 // TODO make changeable through stateful firewall
+	// portForwardingEnabled is the setting at startup, which is the one
+	// the port forwarding loop runs with.
+	portForwardingEnabled bool
 	// Configurators
 	openvpnConf OpenVPN
 	netLinker   NetLinker
@@ -113,5 +116,7 @@ func NewLoop(vpnSettings settings.VPN, ipv6SupportLevel netlink.IPv6SupportLevel
 		userTrigger:        true,
 		healthDone:         healthDone,
 		backoffTime:        defaultBackoffTime,
+
+		portForwardingEnabled: *vpnSettings.Provider.PortForwarding.Enabled,
 	}
 }

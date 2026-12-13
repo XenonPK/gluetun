@@ -143,6 +143,18 @@ func Test_PortForwarding_Validate(t *testing.T) {
 			vpnProvider: providers.Custom,
 			errMessage:  "ports count too high: 2 > 1",
 		},
+		"custom_forwarding_with_another_vpn_provider": {
+			settings: PortForwarding{
+				Enabled:        new(true),
+				Provider:       new(providers.Custom),
+				Filepath:       new(""),
+				ListeningPorts: []uint16{0},
+				PortsCount:     1,
+			},
+			vpnProvider: providers.Mullvad,
+			errMessage: "port forwarding cannot be enabled: " +
+				"provider custom can only be used with VPN service provider custom, not mullvad",
+		},
 	}
 
 	for name, testCase := range testCases {

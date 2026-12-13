@@ -75,6 +75,14 @@ func (p PortForwarding) Validate(vpnProvider string) (err error) {
 		return fmt.Errorf("port forwarding cannot be enabled: %w", err)
 	}
 
+	// The custom provider forwarding uses NAT-PMP against the VPN gateway, which
+	// is only meant for custom VPN servers.
+	if providerSelected == providers.Custom && vpnProvider != providers.Custom {
+		return fmt.Errorf("port forwarding cannot be enabled: "+
+			"provider %s can only be used with VPN service provider %s, not %s",
+			providers.Custom, providers.Custom, vpnProvider)
+	}
+
 	// Validate Filepath
 	if *p.Filepath != "" { // optional
 		_, err := filepath.Abs(*p.Filepath)

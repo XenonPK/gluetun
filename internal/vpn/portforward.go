@@ -4,19 +4,22 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/qdm12/gluetun/internal/constants/providers"
 	"github.com/qdm12/gluetun/internal/portforward"
 	"github.com/qdm12/gluetun/internal/portforward/service"
 	pfutils "github.com/qdm12/gluetun/internal/provider/utils"
 )
 
-func getPortForwarder(provider Provider, providers Providers, //nolint:ireturn
-	customPortForwarderName string,
+func getPortForwarder(provider Provider, allProviders Providers, //nolint:ireturn
+	customPortForwarderName string, portForwardingEnabled bool,
 ) (portForwarder PortForwarder) {
 	if customPortForwarderName != "" {
-		provider = providers.Get(customPortForwarderName)
+		provider = allProviders.Get(customPortForwarderName)
 	}
 	portForwarder, ok := provider.(PortForwarder)
-	if ok {
+	// The custom provider forwards ports using NAT-PMP only if asked to. Otherwise
+	// ports can be set by hand, as with a provider without port forwarding code.
+	if ok && (portForwardingEnabled || provider.Name() != providers.Custom) {
 		return portForwarder
 	}
 	return newNoPortForwarder(provider.Name())
