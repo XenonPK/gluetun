@@ -96,3 +96,66 @@ func Test_PortForwarding_String(t *testing.T) {
 
 	assert.Empty(t, s)
 }
+
+func Test_PortForwarding_Validate(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		settings    PortForwarding
+		vpnProvider string
+		errMessage  string
+	}{
+		"disabled": {
+			settings: PortForwarding{
+				Enabled: new(false),
+			},
+			vpnProvider: providers.Mullvad,
+		},
+		"unsupported_provider": {
+			settings: PortForwarding{
+				Enabled:        new(true),
+				Provider:       new(""),
+				Filepath:       new(""),
+				ListeningPorts: []uint16{0},
+				PortsCount:     1,
+			},
+			vpnProvider: providers.Mullvad,
+			errMessage:  "port forwarding cannot be enabled",
+		},
+		"custom": {
+			settings: PortForwarding{
+				Enabled:        new(true),
+				Provider:       new(""),
+				Filepath:       new(""),
+				ListeningPorts: []uint16{0},
+				PortsCount:     1,
+			},
+			vpnProvider: providers.Custom,
+		},
+		"custom_with_two_ports": {
+			settings: PortForwarding{
+				Enabled:        new(true),
+				Provider:       new(""),
+				Filepath:       new(""),
+				ListeningPorts: []uint16{0},
+				PortsCount:     2,
+			},
+			vpnProvider: providers.Custom,
+			errMessage:  "ports count too high: 2 > 1",
+		},
+	}
+
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			err := testCase.settings.Validate(testCase.vpnProvider)
+
+			if testCase.errMessage == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, testCase.errMessage)
+			}
+		})
+	}
+}

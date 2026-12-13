@@ -66,6 +66,7 @@ func (p PortForwarding) Validate(vpnProvider string) (err error) {
 		providerSelected = *p.Provider
 	}
 	validProviders := []string{
+		providers.Custom, // NAT-PMP
 		providers.PrivateInternetAccess,
 		providers.Privatevpn,
 		providers.Protonvpn,
